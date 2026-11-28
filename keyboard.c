@@ -1,8 +1,10 @@
 #include "keyboard.h"
-#include "idt.h"
+#include "io.h"
+#include "terminal.h"
 
-static int cursor_row = 11;
-static int cursor_col = 0;
+#define INPUT_MAX 128
+
+static int input_len = 0; // nombre de caractères tapés après le prompt
 static uint8_t irq_pulse = 0;
 
 static const char scancode_azerty[128] = {
@@ -27,26 +29,12 @@ static void kbd_wait_read(void)
     }
 }
 
-static void update_vga_cursor(int row, int col)
+void keyboard_prompt(void)
 {
-    uint16_t pos = (uint16_t)(row * 80 + col);
-    outb(0x3D4, 0x0F);
-    outb(0x3D5, (uint8_t)(pos & 0xFF));
-    outb(0x3D4, 0x0E);
-    outb(0x3D5, (uint8_t)((pos >> 8) & 0xFF));
-}
-
-static void print_prompt(void)
-{
-    unsigned short *vga = (unsigned short *)0xB8000;
-    const char *prompt = "Dayn.OS # ";
-    cursor_col = 0;
-    for (int i = 0; prompt[i] != '\0'; i++)
-    {
-        vga[cursor_row * 80 + cursor_col] = (unsigned short)prompt[i] | (0x0B << 8);
-        cursor_col++;
-    }
-    update_vga_cursor(cursor_row, cursor_col);
+    terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
+    terminal_write("Dayn.OS # ");
+    terminal_setcolor(vga_couleur(VGA_BLANC, VGA_NOIR));
+    input_len = 0;
 }
 
 void init_keyboard(void)
@@ -86,21 +74,17 @@ void init_keyboard(void)
 
     // 5. Acquitter toute interruption en attente sur le PIC
     outb(0x20, 0x20);
-
-    print_prompt();
 }
 
 void keyboard_isr(void)
 {
-    unsigned short *vga = (unsigned short *)0xB8000;
-
     while (inb(0x64) & 0x01)
     {
         uint8_t scancode = inb(0x60);
 
         // Témoin visuel en haut à droite de l'écran à chaque signal reçu du port 0x60
         irq_pulse++;
-        vga[79] = (unsigned short)('0' + (irq_pulse % 10)) | (0x2F << 8);
+        terminal_putat((char)('0' + (irq_pulse % 10)), vga_couleur(VGA_BLANC, VGA_VERT), 79, 0);
 
         if (scancode & 0x80)
         {
@@ -111,34 +95,23 @@ void keyboard_isr(void)
 
         if (c == '\b')
         {
-            if (cursor_col > 10)
+            // On n'efface que ce qui a été tapé, jamais le prompt
+            if (input_len > 0)
             {
-                cursor_col--;
-                vga[cursor_row * 80 + cursor_col] = (0x0F << 8) | ' ';
-                update_vga_cursor(cursor_row, cursor_col);
+                input_len--;
+                terminal_putchar('\b');
             }
         }
         else if (c == '\n')
         {
-            cursor_row++;
-            if (cursor_row >= 25)
-            {
-                cursor_row = 11;
-                for (int r = 11; r < 25; r++)
-                {
-                    for (int col = 0; col < 80; col++)
-                    {
-                        vga[r * 80 + col] = (0x00 << 8) | ' ';
-                    }
-                }
-            }
-            print_prompt();
+            terminal_putchar('\n');
+            keyboard_prompt();
         }
-        else if (c != 0 && cursor_col < 79)
+        else if (c >= ' ' && input_len < INPUT_MAX)
         {
-            vga[cursor_row * 80 + cursor_col] = (unsigned short)c | (0x0F << 8);
-            cursor_col++;
-            update_vga_cursor(cursor_row, cursor_col);
+            // Caractères imprimables uniquement (Échap et Tab sont ignorés)
+            terminal_putchar(c);
+            input_len++;
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "idt.h"
 #include "keyboard.h"
+#include "terminal.h"
 
 static daynos_idt_gate_t idt_table[256];
 static daynos_idt_reg_t idt_reg;
@@ -100,31 +101,20 @@ void exception_handler(daynos_isr_frame_t *frame)
         return;
     }
 
-    unsigned short *vga = (unsigned short *)0xB8000;
-    int width = 80;
-
     if (frame->vector == 3)
     {
-        const char *msg = "[OK] Test ISR (int 0x03 - Breakpoint) intercepte et repris !";
-        for (int c = 0; msg[c] != '\0'; c++)
-        {
-            vga[9 * width + c] = (unsigned short)msg[c] | (0x0E << 8);
-        }
+        terminal_setcolor(vga_couleur(VGA_JAUNE, VGA_NOIR));
+        terminal_write("[OK] Test ISR (int 0x03 - Breakpoint) intercepte et repris !\n");
         return;
     }
 
-    const char *panic_prefix = "[PANIC] Exception CPU : ";
+    // Exception CPU fatale : message rouge sur nouvelle ligne + registres utiles au diagnostic
     const char *label = (frame->vector < 32) ? exception_labels[frame->vector] : "Inconnue";
 
-    int col = 0;
-    for (int i = 0; panic_prefix[i] != '\0'; i++, col++)
-    {
-        vga[11 * width + col] = (unsigned short)panic_prefix[i] | (0x4F << 8);
-    }
-    for (int i = 0; label[i] != '\0'; i++, col++)
-    {
-        vga[11 * width + col] = (unsigned short)label[i] | (0x4F << 8);
-    }
+    terminal_setcolor(vga_couleur(VGA_BLANC, VGA_ROUGE));
+    terminal_printf("\n[PANIC] Exception CPU : %s\n", label);
+    terminal_printf("vecteur=%u  code=0x%x  EIP=0x%x  CS=0x%x  EFLAGS=0x%x\n",
+                    frame->vector, frame->error_code, frame->eip, frame->cs, frame->eflags);
 
     for (;;)
     {

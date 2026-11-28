@@ -1,11 +1,18 @@
 #include "gdt.h"
 #include "idt.h"
 #include "keyboard.h"
+#include "terminal.h"
+
+static void print_ok(const char *msg)
+{
+    terminal_setcolor(vga_couleur(VGA_VERT_CLAIR, VGA_NOIR));
+    terminal_printf("[OK] %s\n", msg);
+}
 
 void kernel_main(void)
 {
-    init_gdt();
-    init_idt();
+    // La console est prête avant tout le reste : chaque étape peut afficher son état
+    terminal_init();
 
     const char *logo[] = {
         "  ___                   ___  ___ ",
@@ -13,42 +20,27 @@ void kernel_main(void)
         " | |) / _` | || | ' \\ | (_) \\__ \\",
         " |___/\\__,_|\\_, |_||_| \\___/|___/",
         "            |__/                 "};
-    const char *gdt_status = "[OK] GDT initialisee (Flat Memory Model - Ring 0/3)";
-    const char *idt_status = "[OK] IDT & PIC 8259 initialises (ISR 0-31 / IRQ 32-47)";
-    const char *kbd_status = "[OK] Pilote Clavier PS/2 actif (IRQ 1 - Port 0x60)";
 
-    unsigned short *video_memory = (unsigned short *)0xB8000;
-    int line_width = 80;
-
-    for (int i = 0; i < 80 * 25; i++)
-        video_memory[i] = (0x00 << 8) | ' ';
-
+    terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
     for (int row = 0; row < 5; row++)
-    {
-        for (int col = 0; logo[row][col] != '\0'; col++)
-        {
-            video_memory[row * line_width + col] = (unsigned short)logo[row][col] | (0x0B << 8);
-        }
-    }
+        terminal_printf("%s\n", logo[row]);
+    terminal_putchar('\n');
 
-    for (int col = 0; gdt_status[col] != '\0'; col++)
-    {
-        video_memory[6 * line_width + col] = (unsigned short)gdt_status[col] | (0x0A << 8);
-    }
-    for (int col = 0; idt_status[col] != '\0'; col++)
-    {
-        video_memory[7 * line_width + col] = (unsigned short)idt_status[col] | (0x0A << 8);
-    }
-    for (int col = 0; kbd_status[col] != '\0'; col++)
-    {
-        video_memory[8 * line_width + col] = (unsigned short)kbd_status[col] | (0x0A << 8);
-    }
+    init_gdt();
+    print_ok("GDT initialisee (Flat Memory Model - Ring 0/3)");
 
-    // Auto-test d'interruption logicielle (Ligne 9)
+    init_idt();
+    print_ok("IDT & PIC 8259 initialises (ISR 0-31 / IRQ 32-47)");
+
+    // Auto-test d'interruption logicielle : le handler affiche son propre message
     __asm__ volatile("int $0x03");
 
-    // Initialisation du prompt clavier (Ligne 11) et activation des IRQ matérielles
     init_keyboard();
+    print_ok("Pilote Clavier PS/2 actif (IRQ 1 - Port 0x60)");
+    terminal_putchar('\n');
+
+    // Affichage du prompt puis activation des IRQ matérielles
+    keyboard_prompt();
     __asm__ volatile("sti");
 
     // Boucle principale : vide tout octet résiduel puis met le CPU en veille jusqu'à la prochaine IRQ
