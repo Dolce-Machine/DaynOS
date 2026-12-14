@@ -12,8 +12,9 @@
  * Le reste du noyau ne voit que l'API de terminal.h et ignore quel moteur est actif.
  */
 
-#define MAX_COLS 160 // jusqu'à 1280 pixels de large
-#define MAX_ROWS 64  // jusqu'à 1024 pixels de haut
+// En UEFI, GRUB peut garder la résolution native de l'écran : on prévoit jusqu'au 4K
+#define MAX_COLS 480 // jusqu'à 3840 pixels de large
+#define MAX_ROWS 135 // jusqu'à 2160 pixels de haut
 
 static uint16_t cells[MAX_COLS * MAX_ROWS];
 static int cols = 80;

@@ -3,3 +3,4 @@
 *.iso
 isodir/
 *:Zone.Identifier
+ovmf_vars.fd

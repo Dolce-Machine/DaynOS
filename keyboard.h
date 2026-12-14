@@ -1,7 +1,8 @@
 #ifndef KEYBOARD_H
 #define KEYBOARD_H
 
-void init_keyboard(void);
+// Configure le contrôleur PS/2 8042. Renvoie 0 s'il est absent (machines UEFI récentes)
+int init_keyboard(void);
 
 // Vide le contrôleur 8042 et range les caractères traduits dans le tampon.
 // Appelé par l'IRQ 1, et par la boucle principale (avec interruptions coupées).

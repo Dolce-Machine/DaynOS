@@ -20,7 +20,7 @@ Système d'exploitation minimaliste autonome (*freestanding*) développé en C e
 ## Architecture et Flux d'Amorçage
 
 ```text
-[ BIOS / QEMU ]
+[ BIOS ou UEFI ]
        │
        ▼
 [ GRUB ]              ──► Lit l'en-tête Multiboot (0x1BADB002), passe en mode graphique 1024x768x32
@@ -94,7 +94,8 @@ Le projet compile via une chaîne d'outils croisée (*cross-compiler*) isolée d
 | **Assembleur** | `NASM` (Format `elf32`) | Compilation du point d'entrée matériel |
 | **Compilateur** | `x86_64-elf-gcc` (Flags `-m32 -ffreestanding`) | Compilation du noyau sans bibliothèque standard |
 | **Éditeur de liens** | `GNU ld` (`elf_i386`) | Assemblage des segments mémoire selon `linker.ld` |
-| **Image amorçable** | `grub-mkrescue` (+ `xorriso`) | Création de l'ISO avec GRUB |
+| **Image amorçable** | `grub-mkrescue` (+ `xorriso`, `mtools`) | ISO hybride BIOS + UEFI avec GRUB (`grub-pc-bin`, `grub-efi-amd64-bin`) |
+| **Firmware UEFI** | `OVMF` (paquet `ovmf`) | Test du démarrage UEFI dans QEMU |
 | **Émulateur** | `QEMU` (`qemu-system-x86_64`) | Exécution et test de l'ISO |
 
 ---
@@ -107,8 +108,11 @@ Le cycle de build est automatisé via GNU Make :
 # Compiler le noyau et l'image ISO amorçable
 make
 
-# Compiler puis démarrer l'ISO dans QEMU
+# Compiler puis démarrer l'ISO dans QEMU (BIOS)
 make run
+
+# Même chose avec un firmware UEFI (OVMF)
+make run-uefi
 
 # Nettoyer les artefacts de compilation (*.o, *.bin, *.iso)
 make clean
@@ -139,3 +143,8 @@ make clean
 - [x] Démarrage narratif avec effet machine à écrire
 - [x] Logo graphique de Dayn.OS (fondu au démarrage)
 - [x] Message caché
+
+### Phase 4 : Vraie machine (En cours)
+- [x] ISO hybride BIOS + UEFI (Secure Boot à désactiver)
+- [x] Démarrage sans contrôleur clavier PS/2 (machines UEFI récentes)
+- [ ] Test sur clé USB sur une vraie machine

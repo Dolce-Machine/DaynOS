@@ -11,6 +11,7 @@ static volatile char kbd_buffer[KBD_BUFFER_SIZE];
 static volatile uint32_t kbd_head = 0;
 static volatile uint32_t kbd_tail = 0;
 static uint8_t irq_pulse = 0;
+static int kbd_present = 0; // 0 tant que le contrôleur 8042 n'a pas été détecté
 
 static const char scancode_azerty[128] = {
     0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ')', '=', '\b',
@@ -57,17 +58,21 @@ char keyboard_getchar(void)
     return c;
 }
 
-void init_keyboard(void)
+int init_keyboard(void)
 {
+    // 0. Certaines machines UEFI récentes n'ont plus de contrôleur 8042 : le port 0x64
+    // ne répond pas et se lit 0xFF (tous les bits à 1, dont "donnée disponible").
+    // Sans cette vérification, les boucles de lecture ci-dessous tourneraient sans fin.
+    if (inb(0x64) == 0xFF)
+        return 0;
+
     // 1. Désactiver temporairement le port PS/2 pendant la configuration
     kbd_wait_write();
     outb(0x64, 0xAD);
 
-    // 2. Vider complètement le tampon de sortie 0x60
-    while (inb(0x64) & 0x01)
-    {
+    // 2. Vider le tampon de sortie 0x60 (borné : il contient au plus quelques octets)
+    for (int i = 0; i < 32 && (inb(0x64) & 0x01); i++)
         inb(0x60);
-    }
 
     // 3. Lire, modifier et réécrire l'octet de configuration du contrôleur 8042
     kbd_wait_write();
@@ -94,10 +99,16 @@ void init_keyboard(void)
 
     // 5. Acquitter toute interruption en attente sur le PIC
     outb(0x20, 0x20);
+
+    kbd_present = 1;
+    return 1;
 }
 
 void keyboard_isr(void)
 {
+    if (!kbd_present)
+        return; // pas de contrôleur : rien à lire (et 0xFF ferait boucler sans fin)
+
     while (inb(0x64) & 0x01)
     {
         uint8_t scancode = inb(0x60);

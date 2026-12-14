@@ -49,7 +49,7 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
     // Le 8042 se configure par échanges sur le port 0x60 : l'IRQ 1 ne doit pas
     // venir voler ses réponses au milieu, d'où la section sans interruptions
     __asm__ volatile("cli");
-    init_keyboard();
+    int clavier_ok = init_keyboard();
     __asm__ volatile("sti");
 
     /* Phase 2 : le récit, tapé à la machine */
@@ -66,7 +66,7 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
         terminal_setcolor(vga_couleur(VGA_BLANC, VGA_NOIR));
         animation_taper("Les yeux s'ouvrent sur le monde...", DELAI_LETTRE);
         terminal_setcolor(vga_couleur(VGA_GRIS_FONCE, VGA_NOIR));
-        terminal_printf("  // framebuffer VESA %ux%u, %u bits, console %dx%d\n",
+        terminal_printf("  // framebuffer %ux%u, %u bits, console %dx%d\n",
                         mbi->framebuffer_width, mbi->framebuffer_height,
                         (uint32_t)mbi->framebuffer_bpp, terminal_cols(), terminal_rows());
         timer_sleep(DELAI_LIGNE);
@@ -82,7 +82,11 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
     else
         etape(0, "Un appel lancé dans le vide... mais rien ne revient.", "int 0x03 non reçu");
     etape(1, "Un pouls se fait entendre. Cent battements par seconde.", "PIT 8254, IRQ 0");
-    etape(1, "Quelqu'un, quelque part, peut désormais parler.", "clavier PS/2, IRQ 1");
+    if (clavier_ok)
+        etape(1, "Quelqu'un, quelque part, peut désormais parler.", "clavier PS/2, IRQ 1");
+    else
+        etape(0, "Le silence... personne ne peut parler ici.",
+              "pas de contrôleur PS/2 8042 : activez le support clavier USB legacy");
 
     // Les points de suspension s'égrènent comme un modem qui cherche la ligne
     terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
