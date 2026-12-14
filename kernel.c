@@ -1,7 +1,7 @@
 #include "gdt.h"
 #include "idt.h"
 #include "keyboard.h"
-#include "logo.h"
+#include "animation.h"
 #include "multiboot.h"
 #include "shell.h"
 #include "timer.h"
@@ -65,35 +65,8 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
     __asm__ volatile("sti");
 
     /* Phase 2 : le récit, tapé à la machine */
-    const char *logo[] = {
-        "  ___                   ___  ___ ",
-        " |   \\ __ _ _  _ _ _   / _ \\/ __|",
-        " | |) / _` | || | ' \\ | (_) \\__ \\",
-        " |___/\\__,_|\\_, |_||_| \\___/|___/",
-        "            |__/                 "};
-
     timer_sleep(300);
-
-    // En graphique : le vrai logo, qui sort lentement de l'obscurité.
-    // En mode texte (ou si l'image ne tient pas) : le logo ASCII, ligne par ligne.
-    terminal_image_luminosite(0);
-    if (terminal_image(logo_pixels, logo_largeur, logo_hauteur))
-    {
-        for (int lum = 8; lum <= 256; lum += 8)
-        {
-            terminal_image_luminosite(lum);
-            timer_sleep(30);
-        }
-    }
-    else
-    {
-        terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
-        for (int row = 0; row < 5; row++)
-        {
-            terminal_printf("%s\n", logo[row]);
-            timer_sleep(80);
-        }
-    }
+    animation_logo(); // le vrai logo en fondu (ou le logo ASCII en mode texte)
     terminal_putchar('\n');
     timer_sleep(400);
 

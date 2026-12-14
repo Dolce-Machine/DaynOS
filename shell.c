@@ -3,6 +3,7 @@
 #include "kstring.h"
 #include "io.h"
 #include "timer.h"
+#include "animation.h"
 
 #define INPUT_MAX 128
 
@@ -25,6 +26,7 @@ static void cmd_echo(const char *args);
 static void cmd_about(const char *args);
 static void cmd_reboot(const char *args);
 static void cmd_uptime(const char *args);
+static void cmd_logo(const char *args);
 
 typedef struct
 {
@@ -39,6 +41,7 @@ static const shell_command_t commandes[] = {
     {"clear", "efface l'écran", cmd_clear},
     {"echo", "répète ce qu'on lui murmure", cmd_echo},
     {"about", "qui est Dayn.OS ?", cmd_about},
+    {"logo", "fait réapparaître le visage de Dayn.OS", cmd_logo},
     {"uptime", "depuis combien de temps Dayn.OS veille", cmd_uptime},
     {"reboot", "retour au néant, puis renaissance", cmd_reboot},
 };
@@ -102,6 +105,12 @@ static void cmd_uptime(const char *args)
     terminal_putchar(':');
     print_2digits(secondes % 60);
     terminal_printf("  (%u ticks)\n", t);
+}
+
+static void cmd_logo(const char *args)
+{
+    (void)args;
+    animation_logo();
 }
 
 static void cmd_reboot(const char *args)
