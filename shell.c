@@ -27,11 +27,12 @@ static void cmd_about(const char *args);
 static void cmd_reboot(const char *args);
 static void cmd_uptime(const char *args);
 static void cmd_logo(const char *args);
+static void cmd_dayn(const char *args);
 
 typedef struct
 {
     const char *nom;
-    const char *description;
+    const char *description; // 0 = commande secrète, absente de help
     void (*executer)(const char *args);
 } shell_command_t;
 
@@ -44,6 +45,7 @@ static const shell_command_t commandes[] = {
     {"logo", "fait réapparaître le visage de Dayn.OS", cmd_logo},
     {"uptime", "depuis combien de temps Dayn.OS veille", cmd_uptime},
     {"reboot", "retour au néant, puis renaissance", cmd_reboot},
+    {"dayn", 0, cmd_dayn},
 };
 
 #define NB_COMMANDES (sizeof(commandes) / sizeof(commandes[0]))
@@ -53,6 +55,8 @@ static void cmd_help(const char *args)
     (void)args;
     for (unsigned i = 0; i < NB_COMMANDES; i++)
     {
+        if (commandes[i].description == 0)
+            continue; // une commande secrète le reste
         terminal_setcolor(vga_couleur(VGA_JAUNE, VGA_NOIR));
         terminal_write("  ");
         terminal_write(commandes[i].nom);
@@ -82,6 +86,17 @@ static void cmd_about(const char *args)
     terminal_write("Dayn.OS");
     terminal_setcolor(vga_couleur(VGA_GRIS_CLAIR, VGA_NOIR));
     terminal_write(" - noyau x86 32 bits, NASM + C99, amorcé par GRUB (Multiboot 1)\n");
+
+    // L'indice qui mène à la commande secrète "dayn"
+    timer_sleep(1500);
+    terminal_setcolor(vga_couleur(VGA_GRIS_FONCE, VGA_NOIR));
+    animation_taper("...on raconte qu'il répond quand on l'appelle par son nom.\n", 50);
+}
+
+static void cmd_dayn(const char *args)
+{
+    (void)args;
+    animation_message_cache();
 }
 
 // Affiche un nombre sur 2 chiffres (le printf maison ne gère pas %02u)

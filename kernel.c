@@ -12,18 +12,6 @@
 #define DELAI_LETTRE 10  // ms entre deux lettres (= 1 tick du PIT)
 #define DELAI_LIGNE 150  // ms de silence après chaque ligne
 
-// Écrit lettre par lettre. Les octets de continuation UTF-8 (ex. 2e octet de "é")
-// ne déclenchent pas d'attente : une lettre accentuée ne dure pas deux fois plus longtemps.
-static void ecrire_lentement(const char *s, uint32_t delai)
-{
-    for (int i = 0; s[i] != '\0'; i++)
-    {
-        terminal_putchar(s[i]);
-        if (((uint8_t)s[i] & 0xC0) != 0x80)
-            timer_sleep(delai);
-    }
-}
-
 // Ligne de démarrage : "[ ok ]" (ou "[ !! ]") en couleur, message mystérieux tapé lettre
 // par lettre en blanc, puis détail technique affiché d'un coup en gris
 static void etape(int ok, const char *msg, const char *detail)
@@ -31,7 +19,7 @@ static void etape(int ok, const char *msg, const char *detail)
     terminal_setcolor(vga_couleur(ok ? VGA_VERT_CLAIR : VGA_JAUNE, VGA_NOIR));
     terminal_write(ok ? "[ ok ] " : "[ !! ] ");
     terminal_setcolor(vga_couleur(VGA_BLANC, VGA_NOIR));
-    ecrire_lentement(msg, DELAI_LETTRE);
+    animation_taper(msg, DELAI_LETTRE);
     terminal_setcolor(vga_couleur(VGA_GRIS_FONCE, VGA_NOIR));
     terminal_printf("  // %s\n", detail);
     timer_sleep(DELAI_LIGNE);
@@ -76,7 +64,7 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
         terminal_setcolor(vga_couleur(VGA_VERT_CLAIR, VGA_NOIR));
         terminal_write("[ ok ] ");
         terminal_setcolor(vga_couleur(VGA_BLANC, VGA_NOIR));
-        ecrire_lentement("Les yeux s'ouvrent sur le monde...", DELAI_LETTRE);
+        animation_taper("Les yeux s'ouvrent sur le monde...", DELAI_LETTRE);
         terminal_setcolor(vga_couleur(VGA_GRIS_FONCE, VGA_NOIR));
         terminal_printf("  // framebuffer VESA %ux%u, %u bits, console %dx%d\n",
                         mbi->framebuffer_width, mbi->framebuffer_height,
@@ -99,13 +87,13 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
     // Les points de suspension s'égrènent comme un modem qui cherche la ligne
     terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
     terminal_putchar('\n');
-    ecrire_lentement(">> Tentative de connexion à Dayn.OS", 25);
-    ecrire_lentement("...", 450);
+    animation_taper(">> Tentative de connexion à Dayn.OS", 25);
+    animation_taper("...", 450);
     terminal_putchar('\n');
     timer_sleep(300);
-    ecrire_lentement(">> Connexion établie. ", 25);
+    animation_taper(">> Connexion établie. ", 25);
     timer_sleep(500);
-    ecrire_lentement("Bienvenue, Dayn.\n\n", 60);
+    animation_taper("Bienvenue, Dayn.\n\n", 60);
 
     // Les touches frappées pendant le récit attendent dans le tampon : le shell les lira
     shell_init();

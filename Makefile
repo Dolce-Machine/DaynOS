@@ -10,7 +10,7 @@ CFLAGS = -m32 -march=i686 -mno-sse -mno-sse2 -mno-mmx -mno-80387 -std=gnu99 -ffr
 LDFLAGS  = -m32 -Wl,-m,elf_i386 -T linker.ld -ffreestanding -O2 -nostdlib
 
 # Fichiers et dossiers cibles
-OBJS   = boot.o kernel.o gdt.o idt.o keyboard.o terminal.o kstring.o shell.o timer.o font.o logo.o animation.o
+OBJS   = boot.o kernel.o gdt.o idt.o keyboard.o terminal.o kstring.o shell.o timer.o font.o logo.o animation.o message.o
 TARGET = DaynOS.bin
 ISO    = DaynOS.iso
 ISODIR = isodir

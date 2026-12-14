@@ -62,7 +62,8 @@ DaynOS/
 ├── terminal.c/.h   # Console : framebuffer graphique ou mode texte VGA
 ├── font.c/.h       # Police bitmap 8x16 Latin-1 (générée)
 ├── logo.c/.h       # Logo de Dayn.OS en pixels RGB (généré depuis assets/)
-├── animation.c/.h  # Effets animés (fondu du logo)
+├── animation.c/.h  # Effets animés (machine à écrire, fondu du logo...)
+├── message.c/.h    # ???
 ├── assets/         # Image source du logo
 ├── multiboot.h     # Structure d'informations transmise par GRUB
 └── tools/
