@@ -22,13 +22,13 @@ make run      # build, then boot the ISO in qemu-system-x86_64 (GTK window)
 make clean    # remove *.o, DaynOS.bin, DaynOS.iso, isodir/
 ```
 
-Toolchain required on PATH: `nasm`, `x86_64-elf-gcc` (used with `-m32` for both compiling and linking), `grub-mkrescue` (needs `xorriso`), `qemu-system-x86_64`. There are no tests or linter; verification is done by booting in QEMU and reading the VGA output.
+Toolchain required on PATH: `nasm`, `x86_64-elf-gcc` (used with `-m32` for both compiling and linking), `grub-mkrescue` (needs `xorriso`), `qemu-system-x86_64`. There are no tests or linter; verification is done by booting in QEMU and reading the screen. Headless check: run QEMU with `-display none -monitor unix:<sock>,server,nowait`, send `sendkey` (QEMU keys are QWERTY, the OS is AZERTY: `a`→`q`) and `screendump` a PPM.
 
 When adding a new `.c` file, append its `.o` to `OBJS` in the Makefile — there is no automatic source discovery and no header dependency tracking (run `make clean` after changing a header).
 
 ## Architecture
 
-Boot flow: GRUB (`grub.cfg`, timeout 0) → Multiboot header in `boot.asm` → `_start` sets up a 16 KB stack and calls `kernel_main` (`kernel.c`) → `terminal_init` → logo → `init_gdt` → `init_idt` → `int $0x03` self-test → `init_keyboard` → `keyboard_prompt` → `sti` → main loop.
+Boot flow: GRUB (`grub.cfg`, timeout 0, `insmod all_video`) → Multiboot header in `boot.asm` (requests a 1024×768×32 linear framebuffer) → `_start` sets up a 16 KB stack and calls `kernel_main(magic, mbi)` (EAX/EBX pushed) → `terminal_init(mbi)` → **phase 1, silent**: `init_gdt` → `init_idt` → `init_timer` → `int $0x03` self-test → `sti` → `init_keyboard` (wrapped in `cli`/`sti` so IRQ1 can't steal 8042 replies) → **phase 2, narrated**: logo + enigmatic boot messages with a typewriter effect (`ecrire_lentement`/`etape` in `kernel.c`, driven by `timer_sleep`, ~6 s) → `shell_init` → main loop (drains the keyboard buffer into `shell_input`, sleeps with atomic `sti; hlt`). Boot messages are typed in French with accents, each line = `[ ok ]` + mysterious phrase (white) + `// technical detail` (dark gray).
 
 `linker.ld` loads the kernel at 1 MiB with 4K-aligned sections; `.multiboot` must stay first in `.text`.
 
@@ -38,16 +38,24 @@ Boot flow: GRUB (`grub.cfg`, timeout 0) → Multiboot header in `boot.asm` → `
 - 48 ISR stubs (vectors 0–31 CPU exceptions, 32–47 remapped PIC IRQs) generated via `ISR_NOERR`/`ISR_ERR` macros, plus `isr_stub_table` exported to C
 - `isr_common_router`, which pushes `pusha` + `ds` and calls the single C entry point `exception_handler(frame)`. The push order must match `daynos_isr_frame_t` in `idt.h`.
 
-**Interrupt dispatch** is centralized in `exception_handler` (`idt.c`): vectors 32–47 are hardware IRQs (dispatch + EOI to PIC, slave EOI for ≥40); vector 3 is the breakpoint self-test (prints and returns); anything else is a CPU exception → red panic message and `cli; hlt` forever. To add an IRQ handler: add a branch there and unmask the line in `pic_remap()` (currently only IRQ1 is unmasked: master mask `0xFD`, slave `0xFF`). Only 48 IDT gates are populated; adding vectors beyond 47 requires more stubs and growing `isr_stub_table`.
+**Interrupt dispatch** is centralized in `exception_handler` (`idt.c`): vectors 32–47 are hardware IRQs (dispatch + EOI to PIC, slave EOI for ≥40; vector 32 → `timer_handler`, 33 → `keyboard_isr`); vector 3 is the breakpoint self-test (increments a counter read via `idt_breakpoints()`, prints nothing); anything else is a CPU exception → red panic message and `cli; hlt` forever. To add an IRQ handler: add a branch there and unmask the line in `pic_remap()` (currently IRQ0 and IRQ1 are unmasked: master mask `0xFC`, slave `0xFF`). Only 48 IDT gates are populated; adding vectors beyond 47 requires more stubs and growing `isr_stub_table`.
+
+**Timer** (`timer.c`): PIT 8254 channel 0 at `TIMER_HZ` = 100 (1 tick = 10 ms). `timer_ticks()`, and `timer_sleep(ms)` which `hlt`s until enough ticks passed — requires interrupts enabled.
 
 **GDT** (`gdt.c`): flat model, 5 entries — null, kernel code `0x08`, kernel data `0x10`, user code `0x18`, user data `0x20`. Selectors `0x08`/`0x10` are hardcoded in `boot.asm` and `idt.c`.
 
-**Keyboard** (`keyboard.c`): PS/2 via 8042 controller (ports `0x60`/`0x64`), scancode Set 1 with an **AZERTY** table. `keyboard_isr()` drains the output buffer and is called both from IRQ1 and from the `hlt` loop in `kernel_main` (polling fallback) — it must remain safe to call outside interrupt context. It tracks `input_len` so backspace never erases the prompt (input capped at `INPUT_MAX` = 128); only printable chars are echoed. The top-right cell (col 79, row 0, via `terminal_putat`) is a debug pulse counter incremented on every byte read.
+**Keyboard** (`keyboard.c`): PS/2 via 8042 controller (ports `0x60`/`0x64`), scancode Set 1 with an **AZERTY** table. The driver only translates: `keyboard_isr()` drains the 8042 and pushes chars into a 64-byte ring buffer (single producer/single consumer, no lock); it is called from IRQ1 and from the main loop (with `cli`) as a polling fallback. Consumers use `keyboard_has_char()`/`keyboard_getchar()`. The top-right cell (via `terminal_putat`, col `terminal_cols()-1`) is a debug pulse counter.
 
-**Display** (`terminal.c`): the only module allowed to touch `0xB8000` (80×25 VGA text mode). It is a classic console: a cursor (`term_row`/`term_col`, mirrored to the hardware cursor via CRTC ports `0x3D4`/`0x3D5`), automatic line wrap, and scrolling when the bottom is reached (the logo scrolls off). API: `terminal_init/clear/setcolor/putchar/write`, `terminal_printf` (supports `%s %c %d %u %x %%` only, no width/padding), and `terminal_putat` for absolute writes that don't move the cursor. Colors are built with `vga_couleur(texte, fond)` and the `enum vga_color` palette from `terminal.h`. Other modules must go through this API — this keeps a future VESA framebuffer switch confined to one file. The panic handler in `idt.c` prints label + vector/error code/EIP/CS/EFLAGS through it.
+**Shell** (`shell.c`): line editing (backspace never erases the prompt) and a command table (`help clear echo about uptime reboot`); always runs outside interrupt context. `kstring.c` provides `k_strlen`/`k_strcmp`.
+
+**Display** (`terminal.c`): the only module allowed to touch video memory. The console is a grid of cells (char + VGA attribute, `cells[]`, max 160×64) rendered by `draw_cell()` through one of two backends: **graphic** (GRUB's RGB framebuffer from `multiboot_info_t`, 16/24/32 bpp, glyphs from the 8×16 Latin-1 font `font.c`, 16 VGA colors converted to RGB, software underline cursor; 128×48 at 1024×768) or **text fallback** (`0xB8000` 80×25 with hardware cursor, Latin-1 accents mapped to CP437) when no usable framebuffer. Scrolling shifts `cells[]` and redraws only changed cells. `putchar` decodes UTF-8 (source strings are UTF-8; code points ≤ 0xFF are displayed, others become `?` — so no `œ`, `’`, `…`). API: `terminal_init(mbi)/clear/setcolor/putchar/write`, `terminal_printf` (supports `%s %c %d %u %x %%` only, no width/padding), `terminal_putat` (absolute, doesn't move the cursor), `terminal_cols/rows/graphique`. Colors are built with `vga_couleur(texte, fond)` and `enum vga_color`. The panic handler in `idt.c` prints label + vector/error code/EIP/CS/EFLAGS through it.
+
+**Multiboot** (`multiboot.h`): GRUB writes the framebuffer color fields at offset 112, not 110 as the spec text says (its C struct puts them in a 4-byte-aligned union) — the `_alignement` padding and a `_Static_assert` guard this. The framebuffer is accessed physically (no paging); addresses above 4 GiB are rejected.
+
+**Font** (`font.c`): generated by `python3 tools/psf2c.py /usr/share/consolefonts/Lat15-VGA16.psf.gz > font.c`; keep its MIT-style license notice.
 
 **Freestanding constraints**: no libc (only compiler-provided headers like `<stdint.h>`), `-nostdlib`. SSE/MMX/x87 are disabled in `CFLAGS` because the FPU is never initialized — don't use floating point. `inb`/`outb` helpers live in `io.h` (re-included by `idt.h`).
 
 ## Roadmap (from README)
 
-Done: Makefile, GRUB ISO, GDT, IDT/PIC, PS/2 keyboard (README checkbox not yet ticked). Next: VESA framebuffer graphics mode. Note the README's "Structure du dépôt" section is outdated (lists only boot.asm/kernel.c/linker.ld).
+Done: Makefile, GRUB ISO, GDT, IDT/PIC, PS/2 keyboard, PIT timer, shell, VESA framebuffer console (README checkboxes not yet updated). Note the README's "Structure du dépôt" section is outdated (lists only boot.asm/kernel.c/linker.ld).

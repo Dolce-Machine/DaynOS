@@ -28,3 +28,13 @@ uint32_t timer_ticks(void)
 {
     return ticks; // lecture 32 bits alignée : atomique sur x86
 }
+
+void timer_sleep(uint32_t ms)
+{
+    uint32_t attente = (ms * TIMER_HZ + 999) / 1000; // arrondi au tick supérieur
+    uint32_t debut = ticks;
+
+    // Soustraction non signée : reste juste même quand le compteur déborde
+    while (ticks - debut < attente)
+        __asm__ volatile("hlt"); // réveillé par la prochaine IRQ (timer ou clavier)
+}

@@ -35,12 +35,12 @@ typedef struct
 
 // Table des commandes : en ajouter une = une ligne ici + sa fonction
 static const shell_command_t commandes[] = {
-    {"help", "liste les commandes disponibles", cmd_help},
-    {"clear", "efface l'ecran", cmd_clear},
-    {"echo", "affiche le texte donne en argument", cmd_echo},
-    {"about", "informations sur Dayn.OS", cmd_about},
-    {"uptime", "temps ecoule depuis le demarrage", cmd_uptime},
-    {"reboot", "redemarre la machine", cmd_reboot},
+    {"help", "liste les commandes connues", cmd_help},
+    {"clear", "efface l'écran", cmd_clear},
+    {"echo", "répète ce qu'on lui murmure", cmd_echo},
+    {"about", "qui est Dayn.OS ?", cmd_about},
+    {"uptime", "depuis combien de temps Dayn.OS veille", cmd_uptime},
+    {"reboot", "retour au néant, puis renaissance", cmd_reboot},
 };
 
 #define NB_COMMANDES (sizeof(commandes) / sizeof(commandes[0]))
@@ -78,7 +78,7 @@ static void cmd_about(const char *args)
     terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
     terminal_write("Dayn.OS");
     terminal_setcolor(vga_couleur(VGA_GRIS_CLAIR, VGA_NOIR));
-    terminal_write(" - noyau x86 32 bits, NASM + C99, amorce par GRUB (Multiboot 1)\n");
+    terminal_write(" - noyau x86 32 bits, NASM + C99, amorcé par GRUB (Multiboot 1)\n");
 }
 
 // Affiche un nombre sur 2 chiffres (le printf maison ne gère pas %02u)
@@ -95,7 +95,7 @@ static void cmd_uptime(const char *args)
     uint32_t t = timer_ticks();
     uint32_t secondes = t / TIMER_HZ;
 
-    terminal_write("Allume depuis ");
+    terminal_write("Dayn.OS veille depuis ");
     print_2digits(secondes / 3600);
     terminal_putchar(':');
     print_2digits((secondes / 60) % 60);
@@ -107,7 +107,7 @@ static void cmd_uptime(const char *args)
 static void cmd_reboot(const char *args)
 {
     (void)args;
-    terminal_write("Redemarrage...\n");
+    terminal_write("Retour au néant...\n");
     // Le contrôleur clavier 8042 peut tirer la ligne RESET du CPU (commande 0xFE)
     while (inb(0x64) & 0x02)
     {
@@ -149,7 +149,7 @@ static void execute(char *ligne)
     }
 
     terminal_setcolor(vga_couleur(VGA_ROUGE_CLAIR, VGA_NOIR));
-    terminal_printf("Commande inconnue : %s (tapez 'help')\n", ligne);
+    terminal_printf("\"%s\" ? Ce mot ne signifie rien ici. (tapez 'help')\n", ligne);
 }
 
 void shell_init(void)

@@ -34,4 +34,7 @@ typedef struct
 void init_idt(void);
 void exception_handler(daynos_isr_frame_t *frame);
 
+// Nombre d'interruptions int 0x03 interceptées (sert à l'auto-test du démarrage)
+uint32_t idt_breakpoints(void);
+
 #endif

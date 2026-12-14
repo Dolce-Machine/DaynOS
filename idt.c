@@ -5,37 +5,38 @@
 
 static daynos_idt_gate_t idt_table[256];
 static daynos_idt_reg_t idt_reg;
+static volatile uint32_t breakpoints = 0; // nombre d'int 0x03 reçus (auto-test)
 
 extern uint32_t isr_stub_table[48];
 extern void idt_load(uint32_t);
 
 static const char *exception_labels[32] = {
-    "Division par zero (#DE)",
+    "Division par zéro (#DE)",
     "Debug (#DB)",
     "Interruption non masquable (NMI)",
-    "Point d'arret / Breakpoint (#BP)",
-    "Debordement / Overflow (#OF)",
-    "Depassement de bornes (#BR)",
+    "Point d'arrêt / Breakpoint (#BP)",
+    "Débordement / Overflow (#OF)",
+    "Dépassement de bornes (#BR)",
     "Opcode invalide (#UD)",
     "Coprocesseur indisponible (#NM)",
     "Double faute (#DF)",
-    "Depassement segment coprocesseur",
+    "Dépassement segment coprocesseur",
     "TSS invalide (#TS)",
     "Segment absent (#NP)",
     "Faute de segment de pile (#SS)",
-    "Faute de protection generale (#GP)",
+    "Faute de protection générale (#GP)",
     "Faute de pagination (#PF)",
-    "Reserve Intel (15)",
+    "Réservé Intel (15)",
     "Erreur virgule flottante x87 (#MF)",
-    "Controle d'alignement (#AC)",
-    "Verification machine (#MC)",
+    "Contrôle d'alignement (#AC)",
+    "Vérification machine (#MC)",
     "Exception SIMD flottante (#XM)",
     "Exception de virtualisation (#VE)",
-    "Exception de protection de controle (#CP)",
-    "Reserve Intel (22)", "Reserve Intel (23)", "Reserve Intel (24)",
-    "Reserve Intel (25)", "Reserve Intel (26)", "Reserve Intel (27)",
-    "Reserve Intel (28)", "Reserve Intel (29)", "Reserve Intel (30)",
-    "Reserve Intel (31)"};
+    "Exception de protection de contrôle (#CP)",
+    "Réservé Intel (22)", "Réservé Intel (23)", "Réservé Intel (24)",
+    "Réservé Intel (25)", "Réservé Intel (26)", "Réservé Intel (27)",
+    "Réservé Intel (28)", "Réservé Intel (29)", "Réservé Intel (30)",
+    "Réservé Intel (31)"};
 
 // Reprogrammation du contrôleur PIC 8259 (IRQ 0-15 -> Vecteurs 32-47)
 static void pic_remap(void)
@@ -109,8 +110,8 @@ void exception_handler(daynos_isr_frame_t *frame)
 
     if (frame->vector == 3)
     {
-        terminal_setcolor(vga_couleur(VGA_JAUNE, VGA_NOIR));
-        terminal_write("[OK] Test ISR (int 0x03 - Breakpoint) intercepte et repris !\n");
+        // Auto-test : le noyau vérifie ensuite ce compteur et affiche le résultat
+        breakpoints++;
         return;
     }
 
@@ -118,7 +119,8 @@ void exception_handler(daynos_isr_frame_t *frame)
     const char *label = (frame->vector < 32) ? exception_labels[frame->vector] : "Inconnue";
 
     terminal_setcolor(vga_couleur(VGA_BLANC, VGA_ROUGE));
-    terminal_printf("\n[PANIC] Exception CPU : %s\n", label);
+    terminal_write("\n[ PANIC ] Le lien avec Dayn.OS s'est rompu.\n");
+    terminal_printf("Exception CPU : %s\n", label);
     terminal_printf("vecteur=%u  code=0x%x  EIP=0x%x  CS=0x%x  EFLAGS=0x%x\n",
                     frame->vector, frame->error_code, frame->eip, frame->cs, frame->eflags);
 
@@ -126,4 +128,9 @@ void exception_handler(daynos_isr_frame_t *frame)
     {
         __asm__ volatile("cli; hlt");
     }
+}
+
+uint32_t idt_breakpoints(void)
+{
+    return breakpoints;
 }

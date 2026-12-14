@@ -2,8 +2,10 @@
 #define TERMINAL_H
 
 #include <stdint.h>
+#include "multiboot.h"
 
-// Palette matérielle du mode texte VGA (4 bits par couleur)
+// Palette 16 couleurs héritée du mode texte VGA (4 bits par couleur).
+// En mode graphique, terminal.c la convertit en RGB : l'API reste identique.
 enum vga_color
 {
     VGA_NOIR = 0,
@@ -30,15 +32,24 @@ static inline uint8_t vga_couleur(enum vga_color texte, enum vga_color fond)
     return (uint8_t)(texte | (fond << 4));
 }
 
-// Console texte 80x25 avec curseur et défilement automatique
-void terminal_init(void);
+// Console avec curseur et défilement automatique.
+// mbi : infos GRUB ; si un framebuffer RGB est fourni, rendu en pixels (police 8x16),
+// sinon (mbi NULL ou pas de framebuffer) repli sur le mode texte VGA 80x25.
+void terminal_init(const multiboot_info_t *mbi);
 void terminal_clear(void);
 void terminal_setcolor(uint8_t color);
-void terminal_putchar(char c); // gère '\n', '\b' et '\t'
+void terminal_putchar(char c); // gère '\n', '\b', '\t' et l'UTF-8 (caractères Latin-1)
 void terminal_write(const char *str);
 void terminal_printf(const char *fmt, ...); // %s %c %d %u %x %%
 
 // Écriture à une position absolue, sans déplacer le curseur (témoins de debug)
 void terminal_putat(char c, uint8_t color, int col, int row);
+
+// Dimensions de la grille de caractères (80x25 en texte, 128x48 en 1024x768)
+int terminal_cols(void);
+int terminal_rows(void);
+
+// 1 si le rendu se fait dans un framebuffer graphique, 0 en mode texte VGA
+int terminal_graphique(void);
 
 #endif

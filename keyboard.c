@@ -104,7 +104,8 @@ void keyboard_isr(void)
 
         // Témoin visuel en haut à droite de l'écran à chaque signal reçu du port 0x60
         irq_pulse++;
-        terminal_putat((char)('0' + (irq_pulse % 10)), vga_couleur(VGA_BLANC, VGA_VERT), 79, 0);
+        terminal_putat((char)('0' + (irq_pulse % 10)), vga_couleur(VGA_BLANC, VGA_VERT),
+                       terminal_cols() - 1, 0);
 
         if (scancode & 0x80)
         {

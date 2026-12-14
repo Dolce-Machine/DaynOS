@@ -1,6 +1,7 @@
-MBALIGN  equ  1 << 0
-MEMINFO  equ  1 << 1
-FLAGS    equ  MBALIGN | MEMINFO
+MBALIGN  equ  1 << 0            ; modules alignés sur 4 Ko
+MEMINFO  equ  1 << 1            ; fournir la carte mémoire
+VIDMODE  equ  1 << 2            ; demander un mode vidéo à GRUB (champs ci-dessous)
+FLAGS    equ  MBALIGN | MEMINFO | VIDMODE
 MAGIC    equ  0x1BADB002
 CHECKSUM equ -(MAGIC + FLAGS)
 
@@ -9,6 +10,14 @@ align 4
     dd MAGIC
     dd FLAGS
     dd CHECKSUM
+    ; Champs d'adresses : ignorés (bit 16 non positionné, l'ELF suffit) mais obligatoires
+    ; pour que les champs vidéo soient au bon décalage
+    dd 0, 0, 0, 0, 0
+    ; Mode vidéo souhaité : GRUB choisit le plus proche disponible
+    dd 0                        ; 0 = framebuffer linéaire (1 = mode texte EGA)
+    dd 1024                     ; largeur
+    dd 768                      ; hauteur
+    dd 32                       ; bits par pixel
 
 section .bss
 align 16
@@ -28,6 +37,9 @@ extern exception_handler
 _start:
     cli
     mov esp, stack_top
+    ; kernel_main(magic, mbi) : convention cdecl, arguments empilés de droite à gauche
+    push ebx                    ; adresse de la structure multiboot_info
+    push eax                    ; magic 0x2BADB002 si chargé par un bootloader Multiboot
     call kernel_main
 .hang:
     hlt
