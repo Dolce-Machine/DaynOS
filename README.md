@@ -134,8 +134,8 @@ make clean
 - [x] Timer PIT 8254 (IRQ 0) et shell interactif
 - [x] Passage du mode texte VGA au mode graphique VESA (*Framebuffer*) pour le rendu par pixels
 
-### Phase 3 : Personnalisation (En cours)
+### Phase 3 : Personnalisation (Terminé)
 - [x] Police bitmap avec accents et décodage UTF-8
 - [x] Démarrage narratif avec effet machine à écrire
 - [x] Logo graphique de Dayn.OS (fondu au démarrage)
-- [ ] Message caché
+- [x] Message caché
