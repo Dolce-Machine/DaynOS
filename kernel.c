@@ -1,6 +1,8 @@
 #include "gdt.h"
 #include "idt.h"
 #include "keyboard.h"
+#include "shell.h"
+#include "timer.h"
 #include "terminal.h"
 
 static void print_ok(const char *msg)
@@ -35,18 +37,36 @@ void kernel_main(void)
     // Auto-test d'interruption logicielle : le handler affiche son propre message
     __asm__ volatile("int $0x03");
 
+    init_timer();
+    print_ok("Timer PIT 8254 actif (IRQ 0 - 100 Hz)");
+
     init_keyboard();
     print_ok("Pilote Clavier PS/2 actif (IRQ 1 - Port 0x60)");
     terminal_putchar('\n');
 
     // Affichage du prompt puis activation des IRQ matérielles
-    keyboard_prompt();
+    shell_init();
     __asm__ volatile("sti");
 
-    // Boucle principale : vide tout octet résiduel puis met le CPU en veille jusqu'à la prochaine IRQ
+    // Boucle principale : le clavier remplit un tampon (en IRQ), le shell le vide (ici, hors IRQ).
+    // Ainsi une commande longue ne bloque jamais les interruptions.
     for (;;)
     {
+        // Filet de sécurité : relève le 8042 au cas où une IRQ 1 aurait été manquée.
+        // Interruptions coupées pour ne pas être doublé par l'IRQ 1 au milieu de la lecture.
+        __asm__ volatile("cli");
         keyboard_isr();
-        __asm__ volatile("hlt");
+        __asm__ volatile("sti");
+
+        char c;
+        while ((c = keyboard_getchar()) != 0)
+            shell_input(c);
+
+        // "sti; hlt" est atomique : aucune IRQ ne peut se glisser entre le test et la mise en veille
+        __asm__ volatile("cli");
+        if (keyboard_has_char())
+            __asm__ volatile("sti");
+        else
+            __asm__ volatile("sti; hlt");
     }
 }

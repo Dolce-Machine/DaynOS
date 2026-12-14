@@ -1,6 +1,7 @@
 #include "idt.h"
 #include "keyboard.h"
 #include "terminal.h"
+#include "timer.h"
 
 static daynos_idt_gate_t idt_table[256];
 static daynos_idt_reg_t idt_reg;
@@ -48,8 +49,9 @@ static void pic_remap(void)
     outb(0x21, 0x01); // ICW4 : Mode 8086
     outb(0xA1, 0x01); // ICW4 : Mode 8086
 
-    // Masquage des lignes IRQ sauf l'IRQ 1 (clavier PS/2 = bit 1 mis à 0 -> 0xFD)
-    outb(0x21, 0xFD);
+    // Masquage des lignes IRQ sauf l'IRQ 0 (timer PIT) et l'IRQ 1 (clavier PS/2) :
+    // bits 0 et 1 à 0 -> 0xFC
+    outb(0x21, 0xFC);
     outb(0xA1, 0xFF);
 }
 
@@ -88,7 +90,11 @@ void exception_handler(daynos_isr_frame_t *frame)
     // Traitement des interruptions matérielles PIC (Vecteurs 32 à 47)
     if (frame->vector >= 32 && frame->vector <= 47)
     {
-        if (frame->vector == 33)
+        if (frame->vector == 32)
+        {
+            timer_handler(); // IRQ 0 : Timer PIT
+        }
+        else if (frame->vector == 33)
         {
             keyboard_isr(); // IRQ 1 : Clavier PS/2
         }

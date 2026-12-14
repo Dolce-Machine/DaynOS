@@ -2,9 +2,14 @@
 #include "io.h"
 #include "terminal.h"
 
-#define INPUT_MAX 128
+// Tampon circulaire entre l'IRQ (producteur) et la boucle principale (consommateur).
+// Une seule écriture de chaque côté : kbd_head n'est modifié que par keyboard_isr,
+// kbd_tail que par keyboard_getchar -> pas besoin de verrou sur un CPU unique.
+#define KBD_BUFFER_SIZE 64
 
-static int input_len = 0; // nombre de caractères tapés après le prompt
+static volatile char kbd_buffer[KBD_BUFFER_SIZE];
+static volatile uint32_t kbd_head = 0;
+static volatile uint32_t kbd_tail = 0;
 static uint8_t irq_pulse = 0;
 
 static const char scancode_azerty[128] = {
@@ -29,12 +34,27 @@ static void kbd_wait_read(void)
     }
 }
 
-void keyboard_prompt(void)
+static void kbd_push(char c)
 {
-    terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
-    terminal_write("Dayn.OS # ");
-    terminal_setcolor(vga_couleur(VGA_BLANC, VGA_NOIR));
-    input_len = 0;
+    uint32_t next = (kbd_head + 1) % KBD_BUFFER_SIZE;
+    if (next == kbd_tail)
+        return; // tampon plein : la touche est perdue plutôt que d'écraser les anciennes
+    kbd_buffer[kbd_head] = c;
+    kbd_head = next;
+}
+
+int keyboard_has_char(void)
+{
+    return kbd_head != kbd_tail;
+}
+
+char keyboard_getchar(void)
+{
+    if (kbd_head == kbd_tail)
+        return 0;
+    char c = kbd_buffer[kbd_tail];
+    kbd_tail = (kbd_tail + 1) % KBD_BUFFER_SIZE;
+    return c;
 }
 
 void init_keyboard(void)
@@ -91,27 +111,9 @@ void keyboard_isr(void)
             continue;
         }
 
+        // Le pilote ne fait que traduire : l'affichage et l'édition de ligne sont le rôle du shell
         char c = scancode_azerty[scancode];
-
-        if (c == '\b')
-        {
-            // On n'efface que ce qui a été tapé, jamais le prompt
-            if (input_len > 0)
-            {
-                input_len--;
-                terminal_putchar('\b');
-            }
-        }
-        else if (c == '\n')
-        {
-            terminal_putchar('\n');
-            keyboard_prompt();
-        }
-        else if (c >= ' ' && input_len < INPUT_MAX)
-        {
-            // Caractères imprimables uniquement (Échap et Tab sont ignorés)
-            terminal_putchar(c);
-            input_len++;
-        }
+        if (c != 0)
+            kbd_push(c);
     }
 }
