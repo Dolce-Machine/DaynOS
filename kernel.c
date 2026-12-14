@@ -1,6 +1,7 @@
 #include "gdt.h"
 #include "idt.h"
 #include "keyboard.h"
+#include "logo.h"
 #include "multiboot.h"
 #include "shell.h"
 #include "timer.h"
@@ -72,11 +73,26 @@ void kernel_main(uint32_t magic, const multiboot_info_t *mbi)
         "            |__/                 "};
 
     timer_sleep(300);
-    terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
-    for (int row = 0; row < 5; row++)
+
+    // En graphique : le vrai logo, qui sort lentement de l'obscurité.
+    // En mode texte (ou si l'image ne tient pas) : le logo ASCII, ligne par ligne.
+    terminal_image_luminosite(0);
+    if (terminal_image(logo_pixels, logo_largeur, logo_hauteur))
     {
-        terminal_printf("%s\n", logo[row]);
-        timer_sleep(80); // le logo apparaît ligne par ligne
+        for (int lum = 8; lum <= 256; lum += 8)
+        {
+            terminal_image_luminosite(lum);
+            timer_sleep(30);
+        }
+    }
+    else
+    {
+        terminal_setcolor(vga_couleur(VGA_CYAN_CLAIR, VGA_NOIR));
+        for (int row = 0; row < 5; row++)
+        {
+            terminal_printf("%s\n", logo[row]);
+            timer_sleep(80);
+        }
     }
     terminal_putchar('\n');
     timer_sleep(400);

@@ -61,9 +61,12 @@ DaynOS/
 ├── kstring.c/.h    # Fonctions de chaînes du noyau (pas de libc)
 ├── terminal.c/.h   # Console : framebuffer graphique ou mode texte VGA
 ├── font.c/.h       # Police bitmap 8x16 Latin-1 (générée)
+├── logo.c/.h       # Logo de Dayn.OS en pixels RGB (généré depuis assets/)
+├── assets/         # Image source du logo
 ├── multiboot.h     # Structure d'informations transmise par GRUB
 └── tools/
-    └── psf2c.py    # Conversion d'une police console PSF en tableau C
+    ├── psf2c.py    # Conversion d'une police console PSF en tableau C
+    └── img2c.py    # Conversion d'une image en tableau C (Pillow)
 ```
 
 ### Commandes du shell
@@ -131,5 +134,5 @@ make clean
 ### Phase 3 : Personnalisation (En cours)
 - [x] Police bitmap avec accents et décodage UTF-8
 - [x] Démarrage narratif avec effet machine à écrire
-- [ ] Logo graphique de Dayn.OS
+- [x] Logo graphique de Dayn.OS (fondu au démarrage)
 - [ ] Message caché

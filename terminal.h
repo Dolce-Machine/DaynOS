@@ -45,6 +45,14 @@ void terminal_printf(const char *fmt, ...); // %s %c %d %u %x %%
 // Écriture à une position absolue, sans déplacer le curseur (témoins de debug)
 void terminal_putat(char c, uint8_t color, int col, int row);
 
+// Affiche une image RGB (3 octets par pixel) centrée sous le curseur, qui passe dessous.
+// Elle défile avec le texte. Une seule image à la fois. Renvoie 0 en mode texte
+// (ou si elle est trop grande) : l'appelant prévoit alors un remplaçant.
+int terminal_image(const uint8_t *rgb, int largeur, int hauteur);
+
+// Luminosité de l'image (0 = noire, 256 = normale), redessinée aussitôt : sert aux fondus
+void terminal_image_luminosite(int luminosite);
+
 // Dimensions de la grille de caractères (80x25 en texte, 128x48 en 1024x768)
 int terminal_cols(void);
 int terminal_rows(void);

@@ -38,6 +38,16 @@ static volatile uint8_t *fb; // volatile : la carte vidéo lit cette mémoire
 static uint32_t fb_pitch;    // octets par ligne de pixels
 static uint32_t fb_octets;   // octets par pixel (2, 3 ou 4)
 static uint32_t palette[16]; // les 16 couleurs VGA, déjà encodées au format du framebuffer
+static uint8_t pos_r, taille_r, pos_v, taille_v, pos_b, taille_b; // format des pixels
+
+// Image affichée dans la console (une seule à la fois). Elle occupe un rectangle de
+// cellules marquées CELLULE_IMAGE : draw_cell les ignore, draw_image les peint.
+#define CELLULE_IMAGE 0x0000 // caractère 0 sur attribut 0 : jamais produit par le texte
+static const uint8_t *img_pixels = 0; // RGB, 3 octets par pixel ; 0 = pas d'image
+static int img_largeur, img_hauteur;  // en pixels
+static int img_col, img_row;          // cellule en haut à gauche (img_row < 0 après défilement)
+static int img_ncols, img_nrows;      // taille en cellules
+static int img_luminosite = 256;      // 0 (noir) à 256 (pleine intensité)
 
 // Curseur logiciel (le curseur matériel n'existe qu'en mode texte)
 static int curseur_col = -1;
@@ -98,6 +108,13 @@ static int init_framebuffer(const multiboot_info_t *mbi)
     if (rows > MAX_ROWS)
         rows = MAX_ROWS;
 
+    pos_r = mbi->red_field_position;
+    taille_r = mbi->red_mask_size;
+    pos_v = mbi->green_field_position;
+    taille_v = mbi->green_mask_size;
+    pos_b = mbi->blue_field_position;
+    taille_b = mbi->blue_mask_size;
+
     for (int i = 0; i < 16; i++)
         palette[i] = composante(vga_rgb[i][0], mbi->red_field_position, mbi->red_mask_size) |
                      composante(vga_rgb[i][1], mbi->green_field_position, mbi->green_mask_size) |
@@ -143,6 +160,8 @@ static uint8_t latin1_vers_cp437(uint8_t c)
 static void draw_cell(int col, int row)
 {
     uint16_t cell = cells[row * cols + col];
+    if (cell == CELLULE_IMAGE)
+        return; // zone de l'image : peinte par draw_image()
     uint8_t c = (uint8_t)(cell & 0xFF);
     uint8_t attr = (uint8_t)(cell >> 8);
 
@@ -165,6 +184,43 @@ static void draw_cell(int col, int row)
         for (int x = 0; x < FONT_LARGEUR; x++)
             put_pixel(ligne + x * fb_octets, (bits & (0x80 >> x)) ? avant : fond);
         ligne += fb_pitch;
+    }
+}
+
+// Peint l'image à sa position actuelle, en ignorant ce qui dépasse en haut de l'écran.
+// Tout le rectangle de cellules est couvert : l'espace autour de l'image est remis en noir.
+static void draw_image(void)
+{
+    if (img_pixels == 0)
+        return;
+
+    int x0 = img_col * FONT_LARGEUR;
+    int y0 = img_row * FONT_HAUTEUR;
+    int largeur = img_ncols * FONT_LARGEUR;
+    int hauteur = img_nrows * FONT_HAUTEUR;
+
+    for (int py = 0; py < hauteur; py++)
+    {
+        int y = y0 + py;
+        if (y < 0)
+            continue;
+        volatile uint8_t *p = fb + (uint32_t)y * fb_pitch + (uint32_t)x0 * fb_octets;
+        const uint8_t *src = img_pixels + (uint32_t)py * img_largeur * 3;
+
+        for (int px = 0; px < largeur; px++, p += fb_octets)
+        {
+            if (py >= img_hauteur || px >= img_largeur)
+            {
+                put_pixel(p, palette[VGA_NOIR]);
+                continue;
+            }
+            // Atténuation (fondu) puis encodage au format du framebuffer
+            uint8_t r = (uint8_t)((src[px * 3] * img_luminosite) >> 8);
+            uint8_t v = (uint8_t)((src[px * 3 + 1] * img_luminosite) >> 8);
+            uint8_t b = (uint8_t)((src[px * 3 + 2] * img_luminosite) >> 8);
+            put_pixel(p, composante(r, pos_r, taille_r) | composante(v, pos_v, taille_v) |
+                             composante(b, pos_b, taille_b));
+        }
     }
 }
 
@@ -224,6 +280,16 @@ static void scroll(void)
     for (int col = 0; col < cols; col++)
         set_cell(col, rows - 1, ' ', term_color);
     term_row = rows - 1;
+
+    // L'image remonte avec le texte ; elle est oubliée quand elle a entièrement disparu
+    if (img_pixels != 0)
+    {
+        img_row--;
+        if (img_row + img_nrows <= 0)
+            img_pixels = 0;
+        else
+            draw_image();
+    }
 }
 
 static void newline(void)
@@ -237,6 +303,7 @@ static void newline(void)
 
 void terminal_clear(void)
 {
+    img_pixels = 0; // les cellules de l'image redeviennent du texte ci-dessous
     for (int row = 0; row < rows; row++)
         for (int col = 0; col < cols; col++)
             set_cell(col, row, ' ', term_color);
@@ -261,6 +328,55 @@ void terminal_init(const multiboot_info_t *mbi)
 void terminal_setcolor(uint8_t color)
 {
     term_color = color;
+}
+
+int terminal_image(const uint8_t *rgb, int largeur, int hauteur)
+{
+    int ncols = (largeur + FONT_LARGEUR - 1) / FONT_LARGEUR;
+    int nrows = (hauteur + FONT_HAUTEUR - 1) / FONT_HAUTEUR;
+    if (!graphique || ncols > cols || nrows >= rows)
+        return 0;
+
+    if (term_col != 0)
+        newline();
+
+    // Une seule image à la fois : l'ancienne zone redevient du texte vide
+    for (int i = 0; i < rows * cols; i++)
+        if (cells[i] == CELLULE_IMAGE)
+            set_cell(i % cols, i / cols, ' ', term_color);
+    img_pixels = 0;
+
+    // Fait de la place en bas de l'écran si l'image ne tient pas sous le curseur
+    int manque = term_row + nrows - (rows - 1);
+    if (manque > 0)
+    {
+        for (int i = 0; i < manque; i++)
+            scroll();
+        term_row = rows - 1 - nrows;
+    }
+
+    img_pixels = rgb;
+    img_largeur = largeur;
+    img_hauteur = hauteur;
+    img_ncols = ncols;
+    img_nrows = nrows;
+    img_col = (cols - ncols) / 2; // centrée
+    img_row = term_row;
+
+    for (int row = img_row; row < img_row + nrows; row++)
+        for (int col = img_col; col < img_col + ncols; col++)
+            cells[row * cols + col] = CELLULE_IMAGE;
+    draw_image();
+
+    term_row += nrows;
+    update_cursor();
+    return 1;
+}
+
+void terminal_image_luminosite(int luminosite)
+{
+    img_luminosite = luminosite;
+    draw_image();
 }
 
 int terminal_cols(void)
